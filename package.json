@@ -4,8 +4,8 @@
   "private": true,
   "description": "Aethina School Management System monorepo",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "install:all": "npm install",

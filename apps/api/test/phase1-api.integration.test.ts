@@ -8,7 +8,7 @@ import { loadRootEnv } from "../scripts/env.js";
 
 loadRootEnv();
 
-describe("Phase 1 core integration", () => {
+describe.skipIf(!process.env.DATABASE_URL)("Phase 1 core integration", () => {
   let app: INestApplication;
   let baseUrl: string;
   let prisma: PrismaService;

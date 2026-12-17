@@ -319,7 +319,7 @@ export async function setLastSync(value: string) {
 }
 
 async function getDatabase() {
-  if (!("__TAURI_INTERNALS__" in window)) return null;
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return null;
   dbPromise ??= Database.load(dbUrl).catch(() => null);
   return dbPromise;
 }

@@ -21,6 +21,7 @@ const modelByEntityType: Record<string, keyof PrismaService> = {
   [SyncEntityType.Guardian]: "guardian",
   [SyncEntityType.Payment]: "payment",
   [SyncEntityType.PaymentReversal]: "paymentReversal",
+  [SyncEntityType.Expense]: "expense",
   [SyncEntityType.BudgetRequest]: "budgetRequest",
   [SyncEntityType.InventoryItem]: "inventoryItem",
   [SyncEntityType.StockMovement]: "stockMovement",
@@ -179,7 +180,7 @@ export class SyncService {
   async resolveConflict(user: CurrentUser, id: string) {
     const conflict = await this.prisma.synchronizationConflict.findUniqueOrThrow({ where: { id } });
     if (conflict.schoolId !== user.schoolId) {
-      throw new Error("Synchronization conflict does not belong to this school.");
+      throw new ForbiddenException("Synchronization conflict does not belong to this school.");
     }
     return this.prisma.synchronizationConflict.update({
       where: { id },
@@ -190,7 +191,7 @@ export class SyncService {
   async rejectConflict(user: CurrentUser, id: string) {
     const conflict = await this.prisma.synchronizationConflict.findUniqueOrThrow({ where: { id } });
     if (conflict.schoolId !== user.schoolId) {
-      throw new Error("Synchronization conflict does not belong to this school.");
+      throw new ForbiddenException("Synchronization conflict does not belong to this school.");
     }
     return this.prisma.synchronizationConflict.update({
       where: { id },
