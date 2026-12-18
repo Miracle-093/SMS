@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { PermissionKey, SyncEntityType } from "@aethina/shared-types";
 import {
   addPendingChange,
-  clearLocalStudents,
+  clearSyncedLocalRecords,
   getLastSync,
   initializeOfflineStore,
   readLocalStudents,
@@ -296,21 +296,24 @@ function App() {
         body: JSON.stringify({ deviceId, schoolId: session.user.schoolId, changes: pending })
       });
       const failedIds = new Set((response.results ?? []).filter((result: { status: string }) => !["SYNCED"].includes(result.status)).map((result: { id: string }) => result.id));
+      const synced = pending.filter((change: PendingChange) => !failedIds.has(change.id));
       const remaining = pending.filter((change: PendingChange) => failedIds.has(change.id)).map((change: PendingChange) => ({ ...change, retryCount: change.retryCount + 1 }));
       await writePendingChanges(remaining);
-      if (remaining.length === 0) {
-        await clearLocalStudents();
+      if (synced.length > 0) {
+        await clearSyncedLocalRecords(synced);
       }
-      const now = new Date().toLocaleString();
-      await persistLastSync(now);
-      setLastSync(now);
+      const nowIso = new Date().toISOString();
+      const parsedLastSync = lastSync === "Never" ? null : new Date(lastSync);
+      const sinceIso = parsedLastSync && !Number.isNaN(parsedLastSync.getTime()) ? parsedLastSync.toISOString() : null;
+      await persistLastSync(nowIso);
+      setLastSync(nowIso);
       setPendingCount(remaining.length);
       await api("/sync/pull", {
         method: "POST",
-        body: JSON.stringify({ deviceId, schoolId: session.user.schoolId, since: lastSync === "Never" ? null : new Date(lastSync).toISOString() })
+        body: JSON.stringify({ deviceId, schoolId: session.user.schoolId, since: sinceIso })
       });
       await refreshAll();
-      showMessage(remaining.length ? `${remaining.length} record(s) still need review.` : "Pending students synchronized successfully.");
+      showMessage(remaining.length ? `${remaining.length} record(s) still need review.` : "Pending offline records synchronized successfully.");
     } catch (error) {
       setOnline(false);
       showError(error, "Synchronization failed. Please try again when the API is available.");

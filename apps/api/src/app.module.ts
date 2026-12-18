@@ -11,6 +11,7 @@ import { HealthModule } from "./health/health.module.js";
 import { InventoryModule } from "./inventory/inventory.module.js";
 import { NotificationsModule } from "./notifications/notifications.module.js";
 import { PayrollModule } from "./payroll/payroll.module.js";
+import { PdfModule } from "./pdf/pdf.module.js";
 import { PortalModule } from "./portal/portal.module.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
 import { RiskModule } from "./risk/risk.module.js";
@@ -24,6 +25,7 @@ import { UsersModule } from "./users/users.module.js";
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ["../../.env", ".env"] }),
     PrismaModule,
+    PdfModule,
     HealthModule,
     AuditModule,
     AuthModule,

@@ -15,13 +15,17 @@ export class PasswordService {
 
   verify(secret: string, storedHash: string): boolean {
     if (storedHash.startsWith("dev:")) {
+      if (process.env.NODE_ENV !== "development") {
+        return false;
+      }
       return storedHash === `dev:${secret}`;
     }
     const [algorithm, iterationText, salt, expected] = storedHash.split("$");
-    if (algorithm !== "pbkdf2" || !iterationText || !salt || !expected) {
+    const parsedIterations = Number(iterationText);
+    if (algorithm !== "pbkdf2" || !Number.isInteger(parsedIterations) || parsedIterations <= 0 || !salt || !expected) {
       return false;
     }
-    const actual = pbkdf2Sync(secret, salt, Number(iterationText), keyLength, digest);
+    const actual = pbkdf2Sync(secret, salt, parsedIterations, keyLength, digest);
     const expectedBuffer = Buffer.from(expected, "base64url");
     return actual.length === expectedBuffer.length && timingSafeEqual(actual, expectedBuffer);
   }

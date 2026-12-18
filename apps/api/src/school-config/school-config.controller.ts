@@ -5,11 +5,27 @@ import { CurrentUserParam } from "../common/current-user.decorator.js";
 import { PermissionGuard } from "../common/permission.guard.js";
 import { RequirePermissions } from "../common/permissions.decorator.js";
 import { SchoolConfigService } from "./school-config.service.js";
+import { SchoolProvisioningService } from "./school-provisioning.service.js";
 
 @Controller("school-config")
 @UseGuards(AuthGuard, PermissionGuard)
 export class SchoolConfigController {
-  constructor(@Inject(SchoolConfigService) private readonly schoolConfig: SchoolConfigService) {}
+  constructor(
+    @Inject(SchoolConfigService) private readonly schoolConfig: SchoolConfigService,
+    @Inject(SchoolProvisioningService) private readonly provisioning: SchoolProvisioningService
+  ) {}
+
+  @Get("schools")
+  @RequirePermissions(PermissionKey.SchoolConfigManage)
+  listSchools(@CurrentUserParam() user: CurrentUser) {
+    return this.provisioning.listSchools(user);
+  }
+
+  @Post("provision-school")
+  @RequirePermissions(PermissionKey.SchoolConfigManage)
+  provisionSchool(@CurrentUserParam() user: CurrentUser, @Body() body: unknown) {
+    return this.provisioning.provisionSchool(user, body);
+  }
 
   @Get()
   @RequirePermissions(PermissionKey.StudentsRead)

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { ApprovalStatus, CurrentUser, InvoiceStatus, SyncStatus } from "@aethina/shared-types";
 import {
   adjustmentSchema,
@@ -14,6 +14,7 @@ import {
 } from "@aethina/validation";
 import { Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service.js";
+import { PdfDocumentService } from "../pdf/pdf-document.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 type Tx = Prisma.TransactionClient;
@@ -22,7 +23,8 @@ type Tx = Prisma.TransactionClient;
 export class FinanceService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(AuditService) private readonly audit: AuditService
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Optional() @Inject(PdfDocumentService) private readonly pdf: PdfDocumentService = new PdfDocumentService()
   ) {}
 
   async overview(schoolId: string, query: Record<string, string | undefined>) {
@@ -283,6 +285,85 @@ export class FinanceService {
       where: { id, schoolId },
       include: { payment: { include: { invoice: { include: { student: { include: { currentClass: true } } } } } } }
     });
+  }
+
+  async receiptPdf(schoolId: string, id: string) {
+    const [school, receipt] = await Promise.all([
+      this.prisma.school.findUnique({ where: { id: schoolId } }),
+      this.prisma.receipt.findFirst({
+        where: { id, schoolId },
+        include: { payment: { include: { invoice: { include: { student: { include: { currentClass: true } } } } } } }
+      })
+    ]);
+    if (!receipt) throw new NotFoundException("Receipt not found.");
+    const { payment } = receipt;
+    const { invoice } = payment;
+    const { student } = invoice;
+    const buffer = this.pdf.renderReceiptPdf({
+      schoolName: school?.name ?? "Aethina School",
+      schoolAddress: school?.address,
+      schoolPhone: school?.phone,
+      schoolEmail: school?.email,
+      receiptNo: receipt.receiptNo,
+      paidAt: payment.paidAt,
+      studentName: `${student.firstName} ${student.lastName}`,
+      admissionNo: student.admissionNo,
+      className: student.currentClass?.name ?? null,
+      invoiceNo: invoice.invoiceNo,
+      paymentMethod: payment.method,
+      reference: payment.reference,
+      amount: money(payment.amount),
+      invoiceTotal: money(invoice.amount),
+      invoicePaid: money(invoice.amountPaid),
+      invoiceBalance: money(invoice.balance),
+      receivedBy: payment.receivedBy,
+      reprintCount: receipt.reprintCount,
+      notes: payment.notes
+    });
+    return { filename: `${receipt.receiptNo}.pdf`, buffer };
+  }
+
+  async studentStatementPdf(schoolId: string, studentId: string, query: Record<string, string | undefined>) {
+    const [school, student, profile] = await Promise.all([
+      this.prisma.school.findUnique({ where: { id: schoolId } }),
+      this.prisma.student.findFirst({ where: { id: studentId, schoolId, deletedAt: null }, include: { currentClass: true } }),
+      this.studentFinanceProfile(schoolId, studentId, query)
+    ]);
+    if (!student) throw new NotFoundException("Student not found.");
+    const payments = profile.invoices.flatMap((invoice) =>
+      invoice.payments.map((payment) => ({
+        receiptNo: payment.receipt?.receiptNo ?? payment.receiptNo,
+        paidAt: payment.paidAt,
+        method: payment.method,
+        reference: payment.reference,
+        amount: money(payment.amount)
+      }))
+    );
+    const buffer = this.pdf.renderStudentStatementPdf({
+      schoolName: school?.name ?? "Aethina School",
+      schoolAddress: school?.address,
+      schoolPhone: school?.phone,
+      schoolEmail: school?.email,
+      studentName: `${student.firstName} ${student.lastName}`,
+      admissionNo: student.admissionNo,
+      className: student.currentClass?.name ?? null,
+      generatedAt: new Date(),
+      totalExpected: profile.totalExpected,
+      totalPaid: profile.totalPaid,
+      outstandingBalance: profile.outstandingBalance,
+      invoices: profile.invoices.map((invoice) => ({
+        invoiceNo: invoice.invoiceNo,
+        termName: invoice.term?.name ?? null,
+        invoiceDate: invoice.invoiceDate,
+        dueDate: invoice.dueDate,
+        status: invoice.status,
+        amount: money(invoice.amount),
+        amountPaid: money(invoice.amountPaid),
+        balance: money(invoice.balance)
+      })),
+      payments
+    });
+    return { filename: `statement-${student.admissionNo}.pdf`, buffer };
   }
 
   async reprintReceipt(actor: CurrentUser, id: string) {

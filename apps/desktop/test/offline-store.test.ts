@@ -3,7 +3,9 @@ import { SyncEntityType, SyncStatus } from "@aethina/shared-types";
 import {
   addPendingChange,
   clearLocalStudents,
+  clearSyncedLocalRecords,
   getLastSync,
+  getOrCreateDeviceId,
   readLocalExpenses,
   readLocalPayments,
   readLocalStudents,
@@ -161,6 +163,32 @@ describe("desktop offline-store (browser/localStorage fallback)", () => {
     expect(await getLastSync()).toBe("Never");
     await setLastSync("2026-09-01T12:00:00.000Z");
     expect(await getLastSync()).toBe("2026-09-01T12:00:00.000Z");
+  });
+
+  it("generates and persists a valid per-installation UUID deviceId", () => {
+    const first = getOrCreateDeviceId();
+    const second = getOrCreateDeviceId();
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(second).toBe(first);
+  });
+
+  it("selectively clears only synced students, payments, and expenses while preserving unsynced items", async () => {
+    await upsertLocalStudent({ id: "stu-synced", admissionNo: "A1", firstName: "A", lastName: "B", gender: "FEMALE", dateOfBirth: "2012-01-01", admissionDate: "2026-01-01", status: "ACTIVE" }, {});
+    await upsertLocalStudent({ id: "stu-pending", admissionNo: "A2", firstName: "C", lastName: "D", gender: "MALE", dateOfBirth: "2012-01-01", admissionDate: "2026-01-01", status: "ACTIVE" }, {});
+    await upsertLocalPayment({ id: "pay-synced", schoolId: "s1", deviceId: "d1", invoiceId: "i1", receiptNo: "OFF-1", amount: 1000, method: "CASH", paidAt: "2026-09-01T00:00:00.000Z", syncStatus: SyncStatus.Pending });
+    await upsertLocalPayment({ id: "pay-pending", schoolId: "s1", deviceId: "d1", invoiceId: "i2", receiptNo: "OFF-2", amount: 2000, method: "CASH", paidAt: "2026-09-01T00:00:00.000Z", syncStatus: SyncStatus.Pending });
+    await upsertLocalExpense({ id: "exp-synced", schoolId: "s1", deviceId: "d1", expenseNo: "EXP-1", category: "Supplies", description: "Paper", amount: 500, spentAt: "2026-09-01T00:00:00.000Z", approvalStatus: "PENDING", syncStatus: SyncStatus.Pending });
+    await upsertLocalExpense({ id: "exp-pending", schoolId: "s1", deviceId: "d1", expenseNo: "EXP-2", category: "Utilities", description: "Power", amount: 900, spentAt: "2026-09-01T00:00:00.000Z", approvalStatus: "PENDING", syncStatus: SyncStatus.Pending });
+
+    await clearSyncedLocalRecords([
+      { entityType: SyncEntityType.Student, entityId: "stu-synced" },
+      { entityType: SyncEntityType.Payment, entityId: "pay-synced" },
+      { entityType: SyncEntityType.Expense, entityId: "exp-synced" }
+    ]);
+
+    expect((await readLocalStudents()).map((s) => s.id)).toEqual(["stu-pending"]);
+    expect((await readLocalPayments()).map((p) => p.id)).toEqual(["pay-pending"]);
+    expect((await readLocalExpenses()).map((e) => e.id)).toEqual(["exp-pending"]);
   });
 });
 

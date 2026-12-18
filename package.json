@@ -25,6 +25,9 @@
     "demo": "powershell -ExecutionPolicy Bypass -File scripts/Start-Aethina-Demo.ps1",
     "demo:urls": "powershell -ExecutionPolicy Bypass -File scripts/Print-Aethina-LanUrls.ps1",
     "backup:sqlite": "powershell -ExecutionPolicy Bypass -File scripts/Backup-Aethina-Sqlite.ps1",
+    "backup:postgres": "npm run backup:postgres --workspace apps/api",
+    "backup:rehearsal": "npm run backup:rehearsal --workspace apps/api",
+    "school:provision": "npm run school:provision --workspace apps/api",
     "offline:test": "npm run offline:test --workspace apps/api",
     "offline:smoke": "npm run offline:smoke --workspace apps/api",
     "acceptance:phase1": "npm run acceptance:phase1 --workspace apps/api"

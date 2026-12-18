@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Inject, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Post, Put, Query, Res, UseGuards } from "@nestjs/common";
 import { PermissionKey, type CurrentUser } from "@aethina/shared-types";
+
+type PdfResponse = { setHeader(name: string, value: string): unknown; send(body: Buffer): unknown };
 import { AuthGuard } from "../common/auth.guard.js";
 import { CurrentUserParam } from "../common/current-user.decorator.js";
 import { PermissionGuard } from "../common/permission.guard.js";
@@ -57,6 +59,15 @@ export class AcademicsController {
   @RequirePermissions(PermissionKey.AcademicsRead)
   reportCards(@CurrentUserParam() user: CurrentUser, @Query() query: Record<string, string | undefined>) {
     return this.academics.reportCards(user, query);
+  }
+
+  @Get("report-cards/:id/pdf")
+  @RequirePermissions(PermissionKey.AcademicsRead)
+  async reportCardPdf(@CurrentUserParam() user: CurrentUser, @Param("id") id: string, @Res() res: PdfResponse) {
+    const { filename, buffer } = await this.academics.reportCardPdf(user, id);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
   }
 
   @Post("report-cards/generate")

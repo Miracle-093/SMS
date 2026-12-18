@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { PermissionKey, SyncEntityType } from "@aethina/shared-types";
+import { apiBaseUrl } from "../config.js";
 import { addPendingChange, readLocalExpenses, readLocalPayments, upsertLocalExpense, upsertLocalPayment } from "../offline-store.js";
 import { deviceId, type BudgetRecord, type FeeStructureRecord, type FinanceOverview, type InvoiceRecord, type SchoolConfig, type Session, type Student } from "../types.js";
-import { asArray, dateOnly, dateToIso, defaultFinanceDueDate, financeLabel, financeStatusClass, formatEntityName, isOfflineCaptureError, paymentReversalStatus, positiveNumber, printPage, ugx, uniqueValues } from "../helpers.js";
+import { asArray, dateOnly, dateToIso, defaultFinanceDueDate, downloadAuthenticatedPdf, financeLabel, financeStatusClass, formatEntityName, isOfflineCaptureError, paymentReversalStatus, positiveNumber, printPage, ugx, uniqueValues } from "../helpers.js";
 import { userMessage } from "../ui.js";
 import { DataTable, FinanceTable, InvoiceTable } from "../components/DataTable.js";
 
@@ -248,6 +249,7 @@ export function FinanceView({ api, config, students, session, online, refreshOff
       dateOnly(payment.paidAt),
       <span className={financeStatusClass(reversalStatus)}>{reversalStatus}</span>,
       <div className="row-actions" key={`${payment.id}-actions`}>
+        <button type="button" className="ghost" disabled={!receiptId} onClick={() => receiptId && void downloadAuthenticatedPdf(apiBaseUrl, `/finance/receipts/${receiptId}/pdf`, session.accessToken, `${payment.receipt?.receiptNo ?? receiptId}.pdf`).catch((error) => setMessage(userMessage(error, "Could not download receipt PDF.")))}>PDF</button>
         <button type="button" className="ghost" disabled={!receiptId} onClick={() => void reprintReceipt(receiptId)}>Reprint</button>
         <button type="button" className="ghost" disabled={reversalStatus !== "Valid"} onClick={() => void requestPaymentReversal(payment.id, reversalStatus)}>Reverse</button>
       </div>

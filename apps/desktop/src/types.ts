@@ -1,6 +1,7 @@
 import { PermissionKey } from "@aethina/shared-types";
+import { getOrCreateDeviceId } from "./offline-store.js";
 
-export const deviceId = "00000000-0000-4000-8000-000000000001";
+export const deviceId = getOrCreateDeviceId();
 export const demoMode = import.meta.env.VITE_DEMO_MODE === "true" || import.meta.env.DEV;
 
 export type Session = {

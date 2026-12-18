@@ -480,3 +480,17 @@ export const announcementSchema = z.object({
     context.addIssue({ code: "custom", message: "Stream announcements require a stream.", path: ["streamId"] });
   }
 });
+
+export const provisionSchoolSchema = z.object({
+  name: z.string().min(3).max(160),
+  code: z.string().min(2).max(24).regex(/^[A-Z0-9_-]+$/i, "School code must contain only letters, digits, underscores, or hyphens."),
+  address: z.string().max(240).nullable().optional(),
+  phone: z.string().max(40).nullable().optional(),
+  email: z.string().email().nullable().optional(),
+  admissionNumberPrefix: z.string().min(2).max(12).regex(/^[A-Z0-9_-]+$/i).optional(),
+  academicYearName: z.string().min(4).max(40).default(String(new Date().getUTCFullYear())),
+  termName: z.string().min(2).max(60).default("Term 1"),
+  adminDisplayName: z.string().min(2).max(120),
+  adminEmail: z.string().email(),
+  adminPassword: z.string().min(8).max(128).optional()
+});

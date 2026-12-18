@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Post, Query, Res, UseGuards } from "@nestjs/common";
 import { CurrentUser, PermissionKey } from "@aethina/shared-types";
+
+type PdfResponse = { setHeader(name: string, value: string): unknown; send(body: Buffer): unknown };
 import { AuthGuard } from "../common/auth.guard.js";
 import { CurrentUserParam } from "../common/current-user.decorator.js";
 import { PermissionGuard } from "../common/permission.guard.js";
@@ -57,6 +59,15 @@ export class FinanceController {
   @RequirePermissions(PermissionKey.FinanceRead)
   receipt(@CurrentUserParam() user: CurrentUser, @Param("id") id: string) {
     return this.finance.receipt(user.schoolId, id);
+  }
+
+  @Get("receipts/:id/pdf")
+  @RequirePermissions(PermissionKey.FinanceRead)
+  async receiptPdf(@CurrentUserParam() user: CurrentUser, @Param("id") id: string, @Res() res: PdfResponse) {
+    const { filename, buffer } = await this.finance.receiptPdf(user.schoolId, id);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
   }
 
   @Post("receipts/:id/reprint")
@@ -123,6 +134,20 @@ export class FinanceController {
   @RequirePermissions(PermissionKey.FinanceRead)
   studentFinanceProfile(@CurrentUserParam() user: CurrentUser, @Param("studentId") studentId: string, @Query() query: Record<string, string | undefined>) {
     return this.finance.studentFinanceProfile(user.schoolId, studentId, query);
+  }
+
+  @Get("students/:studentId/statement.pdf")
+  @RequirePermissions(PermissionKey.FinanceRead)
+  async studentStatementPdf(
+    @CurrentUserParam() user: CurrentUser,
+    @Param("studentId") studentId: string,
+    @Query() query: Record<string, string | undefined>,
+    @Res() res: PdfResponse
+  ) {
+    const { filename, buffer } = await this.finance.studentStatementPdf(user.schoolId, studentId, query);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
   }
 
   @Get("settings")

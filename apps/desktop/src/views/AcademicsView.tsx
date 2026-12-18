@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { PermissionKey } from "@aethina/shared-types";
+import { apiBaseUrl } from "../config.js";
 import { deviceId, type SchoolConfig, type Session, type WorkspaceScopeSummary } from "../types.js";
-import { asArray, assessmentOpenForMarks, assessmentPlacementLabel, classStreamLabel, dateOnly, dateToIso, marksProgressFor, printPage, reviewDecisionLabel, timetableConflictMessage, weekdayLabel } from "../helpers.js";
+import { asArray, assessmentOpenForMarks, assessmentPlacementLabel, classStreamLabel, dateOnly, dateToIso, downloadAuthenticatedPdf, marksProgressFor, printPage, reviewDecisionLabel, timetableConflictMessage, weekdayLabel } from "../helpers.js";
 import { userMessage } from "../ui.js";
 import { WorkspaceScopePanel } from "../components/AuthAndScope.js";
 import { DataTable } from "../components/DataTable.js";
@@ -352,8 +353,8 @@ export function AcademicsAdminView({ api, config, session, scope, setMessage }: 
       })}
       {assessments.length === 0 && <tr><td colSpan={5} className="empty">No assessments created yet.</td></tr>}
     </tbody></DataTable>
-    <DataTable label="Report cards"><thead><tr><th>Student</th><th>Grade</th><th>Average</th><th>Status</th><th>DOS action</th></tr></thead><tbody>
-      {cards.slice(0, 20).map((card) => <tr key={card.id}><td>{card.student?.firstName ?? ""} {card.student?.lastName ?? ""}</td><td>{card.grade}</td><td>{String(card.averageScore)}</td><td><span className="pill">{card.status}</span></td><td>{canPublishReports && card.status === "PREPARED" ? <button type="button" onClick={() => void publishReport(card.id)}>Approve & Publish</button> : "-"}</td></tr>)}
+    <DataTable label="Report cards"><thead><tr><th>Student</th><th>Grade</th><th>Average</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {cards.slice(0, 20).map((card) => <tr key={card.id}><td>{card.student?.firstName ?? ""} {card.student?.lastName ?? ""}</td><td>{card.grade}</td><td>{String(card.averageScore)}</td><td><span className="pill">{card.status}</span></td><td className="row-actions"><button type="button" className="ghost no-print" onClick={() => void downloadAuthenticatedPdf(apiBaseUrl, `/academics/report-cards/${card.id}/pdf`, session.accessToken, `report-card-${card.student?.admissionNo ?? card.id}.pdf`).catch((error) => setMessage(userMessage(error, "Could not download report card PDF.")))}>PDF</button>{canPublishReports && card.status === "PREPARED" && <button type="button" onClick={() => void publishReport(card.id)}>Approve & Publish</button>}</td></tr>)}
       {cards.length === 0 && <tr><td colSpan={5} className="empty">No report cards to display.</td></tr>}
     </tbody></DataTable>
   </section>;

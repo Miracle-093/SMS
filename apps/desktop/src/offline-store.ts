@@ -1,6 +1,7 @@
 import Database from "@tauri-apps/plugin-sql";
 
 const dbUrl = "sqlite:aethina-offline.db";
+const deviceIdKey = "aethina.deviceId";
 const pendingKey = "aethina.pendingChanges";
 const draftStudentKey = "aethina.localStudents";
 const draftPaymentKey = "aethina.localPayments";
@@ -300,6 +301,80 @@ export async function upsertLocalExpense(expense: OfflineExpense) {
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'PENDING')`,
     [expense.id, expense.schoolId, expense.deviceId, expense.expenseNo, expense.category, expense.department ?? null, expense.description, expense.amount, expense.method ?? null, expense.payee ?? null, expense.reference ?? null, expense.requestedBy ?? null, expense.budgetId ?? null, expense.spentAt, expense.approvalStatus]
   );
+}
+
+export function getOrCreateDeviceId(): string {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const existing = localStorage.getItem(deviceIdKey);
+      if (existing && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existing)) {
+        return existing;
+      }
+      const generated = crypto.randomUUID();
+      localStorage.setItem(deviceIdKey, generated);
+      return generated;
+    }
+  } catch {
+    // Fallback below if storage is inaccessible.
+  }
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : "00000000-0000-4000-8000-000000000001";
+}
+
+export async function removeLocalStudents(ids: string[]) {
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
+  const db = await getDatabase();
+  if (!db) {
+    const current = readJson<OfflineStudent[]>(draftStudentKey, []);
+    localStorage.setItem(draftStudentKey, JSON.stringify(current.filter((item) => !idSet.has(item.id))));
+    return;
+  }
+  for (const id of ids) {
+    await db.execute("DELETE FROM student_guardians WHERE student_id = $1", [id]);
+    await db.execute("DELETE FROM guardians WHERE id = $1", [`${id}-guardian`]);
+    await db.execute("DELETE FROM students WHERE id = $1 AND sync_status = 'PENDING'", [id]);
+  }
+}
+
+export async function removeLocalPayments(ids: string[]) {
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
+  const db = await getDatabase();
+  if (!db) {
+    const current = readJson<OfflinePayment[]>(draftPaymentKey, []);
+    localStorage.setItem(draftPaymentKey, JSON.stringify(current.filter((item) => !idSet.has(item.id))));
+    return;
+  }
+  for (const id of ids) {
+    await db.execute("DELETE FROM payments WHERE id = $1 AND sync_status = 'PENDING'", [id]);
+  }
+}
+
+export async function removeLocalExpenses(ids: string[]) {
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
+  const db = await getDatabase();
+  if (!db) {
+    const current = readJson<OfflineExpense[]>(draftExpenseKey, []);
+    localStorage.setItem(draftExpenseKey, JSON.stringify(current.filter((item) => !idSet.has(item.id))));
+    return;
+  }
+  for (const id of ids) {
+    await db.execute("DELETE FROM expenses WHERE id = $1 AND sync_status = 'PENDING'", [id]);
+  }
+}
+
+export async function clearSyncedLocalRecords(syncedChanges: Array<{ entityType: string; entityId: string }>) {
+  const studentIds = syncedChanges.filter((c) => c.entityType === "STUDENT").map((c) => c.entityId);
+  const paymentIds = syncedChanges.filter((c) => c.entityType === "PAYMENT").map((c) => c.entityId);
+  const expenseIds = syncedChanges.filter((c) => c.entityType === "EXPENSE").map((c) => c.entityId);
+  await Promise.all([
+    removeLocalStudents(studentIds),
+    removeLocalPayments(paymentIds),
+    removeLocalExpenses(expenseIds)
+  ]);
 }
 
 export async function getLastSync() {

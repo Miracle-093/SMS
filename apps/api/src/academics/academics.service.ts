@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { ApprovalStatus, CurrentUser, PermissionKey, SyncStatus } from "@aethina/shared-types";
 import { assessmentSchema, examinationSchema, marksEntrySchema, reportCardCommentSchema, resultDecisionSchema } from "@aethina/validation";
 import { Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service.js";
+import { PdfDocumentService } from "../pdf/pdf-document.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { assertClassWithinAcademicLevelScope, classIdsForAcademicLevelScope } from "../common/academic-scope.js";
 
@@ -10,7 +11,8 @@ import { assertClassWithinAcademicLevelScope, classIdsForAcademicLevelScope } fr
 export class AcademicsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(AuditService) private readonly audit: AuditService
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Optional() @Inject(PdfDocumentService) private readonly pdf: PdfDocumentService = new PdfDocumentService()
   ) {}
 
   examinations(schoolId: string, query: Record<string, string | undefined>) {
@@ -217,6 +219,67 @@ export class AcademicsService {
       orderBy: [{ generatedAt: "desc" }],
       take: 200
     });
+  }
+
+  async reportCardPdf(actor: CurrentUser, id: string) {
+    const visibility = await this.reportCardVisibility(actor);
+    const [school, card, boundaries] = await Promise.all([
+      this.prisma.school.findUnique({ where: { id: actor.schoolId } }),
+      this.prisma.reportCard.findFirst({
+        where: { id, schoolId: actor.schoolId, deletedAt: null, AND: visibility },
+        include: { student: { include: { currentClass: true, currentStream: true } } }
+      }),
+      this.prisma.gradeBoundary.findMany({ where: { schoolId: actor.schoolId }, orderBy: { minScore: "desc" } })
+    ]);
+    if (!card) throw new NotFoundException("Report card not found.");
+    const [term, examination, marks] = await Promise.all([
+      this.prisma.term.findFirst({ where: { id: card.termId, academicYear: { schoolId: actor.schoolId } } }),
+      card.examinationId ? this.prisma.examination.findFirst({ where: { id: card.examinationId, schoolId: actor.schoolId } }) : null,
+      this.prisma.mark.findMany({
+        where: {
+          schoolId: actor.schoolId,
+          studentId: card.studentId,
+          status: { in: ["APPROVED", "PUBLISHED"] },
+          assessment: { termId: card.termId, ...(card.examinationId ? { examinationId: card.examinationId } : {}) }
+        },
+        include: { subject: true, assessment: true },
+        orderBy: { subject: { name: "asc" } }
+      })
+    ]);
+
+    const buffer = this.pdf.renderReportCardPdf({
+      schoolName: school?.name ?? "Aethina School",
+      schoolAddress: school?.address,
+      schoolPhone: school?.phone,
+      schoolEmail: school?.email,
+      studentName: `${card.student.firstName} ${card.student.lastName}`,
+      admissionNo: card.student.admissionNo,
+      className: card.student.currentClass?.name ?? null,
+      streamName: card.student.currentStream?.name ?? null,
+      termName: term?.name ?? card.termId,
+      examinationName: examination?.name ?? null,
+      status: card.status,
+      generatedAt: card.generatedAt,
+      totalScore: money(card.totalScore),
+      averageScore: money(card.averageScore),
+      grade: card.grade,
+      classTeacherComment: card.classTeacherComment,
+      headTeacherComment: card.headTeacherComment,
+      subjects: marks.map((mark) => ({
+        subjectName: mark.subject?.name ?? mark.subjectId,
+        score: money(mark.weightedScore ?? mark.score),
+        maxScore: money(mark.assessment?.maxScore ?? 100),
+        grade: mark.grade,
+        remark: mark.teacherComment
+      })),
+      gradeBoundaries: boundaries.map((b) => ({
+        grade: b.grade,
+        minScore: money(b.minScore),
+        maxScore: money(b.maxScore),
+        remark: b.remark
+      }))
+    });
+    return { filename: `report-card-${card.student.admissionNo}.pdf`, buffer };
   }
 
   async generateReportCards(actor: CurrentUser, body: { termId?: string; examinationId?: string }) {
